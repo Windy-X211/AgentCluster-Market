@@ -1,0 +1,18 @@
+version: "0.5.1"
+type: "plugin"
+name: "desktop_pet_lite"
+label:
+  zh_Hans: "桌宠控制（轻量）"
+  en_US: "Desktop Pet Lite"
+author: "AgentCluster"
+description:
+  zh_Hans: "轻量 Live2D 桌宠：Cubism 原生渲染、单进程多模型、逐像素真透明（无黑底毛边）。宿主层沿用 desktop_pet 的 tool.py，交互层按原版逐项复刻（右键菜单全项：播放动画的内置#n/模型动作分组树、切换模型的★/首字母分组/♪配音标记/重新扫描、配音诊断、配音字幕；双击热区、部件隐藏、显示范围、换装、跟随分层平滑）"
+  en_US: "Lightweight Live2D pet: native Cubism renderer, one process for many models, true per-pixel alpha. Host layer is desktop_pet's own tool.py; the interaction layer is replicated item by item from the original (full context menu with the same anim tree / model switcher / sound diagnostics, double-click hotspots, part hiding, display range, outfits, layered follow smoothing)"
+icon: "🐾"
+tags: ["desktop", "live2d", "pet", "animation", "expression", "lightweight"]
+
+# 依赖只到 PyQt5：Cubism 绑定（live2d-py, 425KB）已 vendor 在 vendor/ 里，
+# 不需要 Electron、QtWebEngine，也没有需要联网下载的资产包。
+dependencies:
+  pip:
+    - "PyQt5>=5.15.9"

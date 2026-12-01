@@ -1,10 +1,10 @@
 {
     "id": "visual_interaction",
     "name": "可视化交互",
-    "version": "1.4.0",
-    "type": "viz-renderer",
+    "version": "1.5.0",
+    "type": "hybrid",
     "author": "AgentCluster",
-    "description": "解析智能体输出的 JSON，渲染为选择题、填空题、配图、流程图、思维导图、HTML、优化排布等富交互组件；启用后自动向所有智能体注入 viz 输出协议",
+    "description": "解析智能体输出的 JSON，渲染为选择题、填空题、配图、流程图、思维导图、HTML、优化排布等富交互组件；启用后自动向所有智能体注入 viz 输出协议，并提供 viz__check 自检工具，结构不合法时退回修正后重新生成",
     "icon": "🧊",
     "tags": [
         "visualization",
@@ -14,6 +14,7 @@
     "frontend_files": [
         "renderer.js"
     ],
+    "backend_entry": "backend",
     "system_prompt_file": "system_prompt.md",
     "viz_types": [
         "choice",

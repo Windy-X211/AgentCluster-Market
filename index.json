@@ -1,7 +1,60 @@
 {
   "version": "1.0",
-  "updated_at": "2026-11-22T17:10:04",
+  "updated_at": "2026-12-01T20:03:45",
   "items": [
+    {
+      "kind": "plugin",
+      "id": "desktop_pet_lite",
+      "dir": "plugins/desktop_pet_lite",
+      "updated_at": "2026-12-01T20:03:43",
+      "version": "0.5.1",
+      "author": "Windy-X211",
+      "name": "桌宠控制（轻量）",
+      "description": "轻量 Live2D 桌宠：Cubism 原生渲染、单进程多模型、逐像素真透明（无黑底毛边）。宿主层沿用 desktop_pet 的 tool.py，交互层按原版逐项复刻（右键菜单全项：播放动画的内置#n/模型动作分组树、切换模型的★/首字母分组/♪配音标记/重新扫描、配音诊断、配音字幕；双击热区、部件隐藏、显示范围、换装、跟随分层平滑）",
+      "icon": "🐾",
+      "tags": [
+        "desktop",
+        "live2d",
+        "pet",
+        "animation",
+        "expression",
+        "lightweight"
+      ]
+    },
+    {
+      "kind": "extension",
+      "id": "visual_interaction",
+      "dir": "extensions/visual_interaction",
+      "updated_at": "2026-11-24T19:34:41",
+      "version": "1.5.0",
+      "author": "Windy-X211",
+      "name": "可视化交互",
+      "description": "解析智能体输出的 JSON，渲染为选择题、填空题、配图、流程图、思维导图、HTML、优化排布等富交互组件；启用后自动向所有智能体注入 viz 输出协议，并提供 viz__check 自检工具，结构不合法时退回修正后重新生成",
+      "icon": "🧊",
+      "tags": [
+        "visualization",
+        "interaction",
+        "core"
+      ],
+      "ext_type": "hybrid",
+      "source": "local",
+      "frontend_files": [
+        "renderer.js"
+      ],
+      "backend_entry": "backend",
+      "pages": [],
+      "config_page": null,
+      "system_prompt_file": "system_prompt.md",
+      "viz_types": [
+        "choice",
+        "fill",
+        "image",
+        "flowchart",
+        "mindmap",
+        "html",
+        "layout"
+      ]
+    },
     {
       "kind": "plugin",
       "id": "desktop_pet",
@@ -22,40 +75,6 @@
         "expression",
         "audio",
         "multi-model"
-      ]
-    },
-    {
-      "kind": "extension",
-      "id": "visual_interaction",
-      "dir": "extensions/visual_interaction",
-      "updated_at": "2026-11-22T12:43:13",
-      "version": "1.4.0",
-      "author": "Windy-X211",
-      "name": "可视化交互",
-      "description": "解析智能体输出的 JSON，渲染为选择题、填空题、配图、流程图、思维导图、HTML、优化排布等富交互组件；启用后自动向所有智能体注入 viz 输出协议",
-      "icon": "🧊",
-      "tags": [
-        "visualization",
-        "interaction",
-        "core"
-      ],
-      "ext_type": "viz-renderer",
-      "source": "local",
-      "frontend_files": [
-        "renderer.js"
-      ],
-      "backend_entry": null,
-      "pages": [],
-      "config_page": null,
-      "system_prompt_file": "system_prompt.md",
-      "viz_types": [
-        "choice",
-        "fill",
-        "image",
-        "flowchart",
-        "mindmap",
-        "html",
-        "layout"
       ]
     },
     {

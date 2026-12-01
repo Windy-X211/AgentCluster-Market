@@ -30,6 +30,19 @@
 {"__viz__": {"type": "choice", "data": {"question": "...", "options": [...]}}}
 ```
 
+## 输出前自检（viz__check 工具）
+
+拓展后端提供自检工具 `viz__check`（经主程序 external_tools 机制注入智能体）：
+
+1. 智能体准备输出可视化组件前，先调 `viz__check`，提交 `type` 与 `data`（或整段 JSON 贴 `raw`）；
+2. 后端按协议做结构校验：必填字段、数组非空、节点 id 唯一、边引用存在、layout 子类型递归校验等；
+3. 不合法 → 工具返回 `errors` 错误清单与修正提示，智能体在同一轮修正后**重新提交**，直到校验通过；
+4. 通过后再在正文写出 viz 代码块，前端渲染。
+
+校验规则与本目录 `renderer.js` 的兜底条件一致；多次修正仍不合法时，前端保留原始内容兜底展示。
+
+后端校验接口：`POST /api/ext/visual_interaction/check`，入参 `{type, data}` 或 `{type, raw}`。
+
 ## 示例
 
 ### 选择题（单选）

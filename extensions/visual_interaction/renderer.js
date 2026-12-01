@@ -56,8 +56,8 @@
 .viz-fill .viz-input:disabled { opacity: .55; }
 
 /* 提交按钮（choice / fill 通用）*/
-.viz-submit { margin-top: 10px; padding: 8px 18px; border-radius: 8px; border: none; background: var(--accent-light,#9db4ff); color: #0a0e1a; font-weight: 600; cursor: pointer; transition: all .15s; }
-.viz-submit:hover:not(:disabled) { filter: brightness(1.08); }
+.viz-submit { margin-top: 10px; padding: 8px 18px; border-radius: 8px; border: 1px solid rgba(var(--accent-rgb,120,140,255),.4); background: rgba(var(--accent-rgb,120,140,255),.16); color: var(--accent-light,#9db4ff); font-weight: 600; cursor: pointer; transition: all .15s; }
+.viz-submit:hover:not(:disabled) { background: rgba(var(--accent-rgb,120,140,255),.26); border-color: rgba(var(--accent-rgb,120,140,255),.6); }
 .viz-submit:disabled { opacity: .5; cursor: not-allowed; }
 
 /* 统一提交栏（多表单模式）*/

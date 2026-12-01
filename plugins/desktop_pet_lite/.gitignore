@@ -1,0 +1,9 @@
+__pycache__/
+*.pyc
+*.log
+*.log.old
+assets/
+_workers/
+_pet_ui.json
+_pet_lite.log
+_drawable_part_map.json

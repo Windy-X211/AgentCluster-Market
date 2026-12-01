@@ -1,0 +1,396 @@
+identity:
+  name: "desktop_pet_lite"
+description: |
+  控制 Live2D 桌宠，多模型同屏（上限 6 个）。
+
+  操作分组：
+  1. 窗口：show/hide/toggle/raise/attach_owner/close/close_all/list_open_models/list_models
+     - hide 只隐藏（show 可恢复），close/close_all 才释放内存
+     - raise 置顶但不抢焦点；attach_owner 归属到场景窗（随场景一起隐藏/被遮挡）
+     - 多模型定位：model_path 可传 model3.json 路径、模型目录、list_open_models 的 model_name/model_path、
+       或 list_models 返回的模型名。1 个模型时可省略，≥2 个必须给
+     - close 带 model_path 关这一个，不带或 close_all 关全部；switch 换模型（沿用位置/缩放）
+  2. 布局：switch/move/resize/update（位置 0~1 归一化，缩放 0.3~5.0）
+  3. 捏脸：get_params/search_params/set_params/express
+     - get_params 多参数时截断并给 next_offset，用 offset/limit 续读
+     - search_params 多词用 , ; | 、 换行 分隔（空格不分隔）
+     - set_params 支持真实 id / 去 Param 前缀短名 / 中文别名，均可加 smooth_ms 平滑
+     - 返回条目可能带 nickname/description（人工标注），优先按标注理解
+  4. 自定义动作（高频）：start_stream/append_frames/stop_stream
+     【什么时候用】内置动作（list_motions）有限且固定，需要精确控制某个参数按时间变化时用这个。
+     例：头部缓缓转动、眼球追踪物体、身体晃动、眨眼节奏、表情渐变——这些 play_animation 做不到。
+     【前置步骤】必须先用 get_params 或 search_params 确认当前模型有哪些可动参数
+     （如 ParamAngleY=头转、ParamEyeBallX=眼球左右、ParamMouthOpenY=嘴开合），再把参数 id 写进
+     stream_data 的 params 数组。参数 id 写错会被忽略。
+     【用法】start_stream 开始播放；数据量大或边生成边推时用 append_frames 续帧；stop_stream 停止并重置。
+     详见 stream_data 参数说明。
+  5. 动作表情：list_motions/list_expressions/play_animation/stop_animation
+     - list_* 首次获取后缓存，仅切模型时刷新（不要每次都调）
+     - play_animation：内置预设 nod/shake/tilt/sway/look_around/cheer，或自带动画
+     - priority：normal（默认，被打断时报错）/ force（强制打断）/ idle（仅空闲时播）
+     - loop=true 循环到 stop_animation；mute=true 本次不播动作自带配音
+  6. 配音：set_sound/speak/stop_speak/tts_status/tts_config/tts_setup/tts_unload
+     - speak + motion_name 会自动同步播放自带动画，不要随后再调 play_animation 重复播放
+     - 同一动画配多段台词：第一段带 motion_name，后续段用 mode="queue" 且省略动作参数
+     - 多模型默认 wait_others=true（串行排队）；需要同时发声（如争吵）才设 false
+  7. 自检：preflight（不建窗口，查依赖/文件；失败时其他操作返回不可用原因）
+
+  【加载】首次 show 可能返回 loading=true（窗口已出、模型仍在加载），不要让调用挂起；
+  用 list_open_models 查 ready，或再调一次 show。
+
+  【可见性】play_animation/express/start_stream/append_frames 需要模型可见，hide 后调用会被拒绝。
+
+parameters:
+  - name: "action"
+    type: string
+    required: true
+    description: "操作类型"
+    enum:
+      - "show"
+      - "hide"
+      - "toggle"
+      - "raise"
+      - "attach_owner"
+      - "close"
+      - "close_all"
+      - "switch"
+      - "list_open_models"
+      - "list_models"
+      - "move"
+      - "resize"
+      - "update"
+      - "get_params"
+      - "search_params"
+      - "set_params"
+      - "express"
+      - "start_stream"
+      - "append_frames"
+      - "stop_stream"
+      - "list_motions"
+      - "list_expressions"
+      - "play_animation"
+      - "stop_animation"
+      - "set_sound"
+      - "speak"
+      - "stop_speak"
+      - "tts_status"
+      - "tts_unload"
+      - "tts_config"
+      - "tts_setup"
+      - "preflight"
+
+  - name: "owner_hwnd"
+    type: integer
+    required: false
+    description: "attach_owner 专用：场景窗口的 Win32 句柄（场景窗 winId()）；attached=true 时必填。"
+  - name: "attached"
+    type: boolean
+    required: false
+    description: "attach_owner 专用：true=归属到场景窗并取消置顶（可被其他窗口覆盖）；false=解除归属并恢复置顶。默认 true。"
+
+  - name: "model_path"
+    type: string
+    required: false
+    description: |
+      目标模型：model3.json 路径、模型目录，或 list_open_models 的 model_name / model_path，
+      或 list_models 返回的模型名。
+      - show：要打开的模型；省略时打开自带符玄模型。
+      - switch：要换成的新模型。
+      - 其他单模型操作：屏幕上 1 个时可省略，≥2 个必须给。
+      - close_all 不需要。
+  - name: "from_model_path"
+    type: string
+    required: false
+    description: "switch 专用：要替换掉的当前模型，可填模型名或文件地址；省略时仅当屏幕上恰好 1 个模型才成立。别名 old_model_path。"
+
+  - name: "x"
+    type: number
+    required: false
+    description: "水平位置，0.0~1.0（0=最左，1=最右）"
+  - name: "y"
+    type: number
+    required: false
+    description: "垂直位置，0.0~1.0（0=最上，1=最下）"
+  - name: "dx"
+    type: number
+    required: false
+    description: "update 专用：水平增量"
+  - name: "dy"
+    type: number
+    required: false
+    description: "update 专用：垂直增量"
+  - name: "scale"
+    type: number
+    required: false
+    description: "缩放 0.3~5.0，默认 1.0（约 700×800 窗口），平滑过渡"
+  - name: "dscale"
+    type: number
+    required: false
+    description: "update 专用：缩放增量"
+
+  - name: "query"
+    type: string
+    required: false
+    description: "search_params 专用：参数关键词，多个用 , ; | 、 换行 分隔（空格不分隔）。可搜中文名、英文名、标准名。"
+  - name: "offset"
+    type: integer
+    required: false
+    description: "get_params 专用：起始下标，默认 0；配合上次返回的 next_offset 续读。"
+  - name: "limit"
+    type: integer
+    required: false
+    description: "get_params：本页条数，省略=剩余全部；search_params：每个词最多返回几条（默认 5，上限 30）。"
+
+  - name: "params"
+    type: string
+    required: false
+    description: |
+      捏脸参数 JSON 字符串，如 '{"ParamAngleX":15,"ParamEyeBallX":0.5}'。
+      键名可用真实 id、短名或中文别名（'{"嘴":0.4}' 等价 '{"MouthOpenY":0.4}'）。
+      常用：ParamAngleX/Y/Z（头旋转 -30~30）、ParamEyeBallX/Y（-1~1）、
+      ParamMouthOpenY（0~1）、ParamBrowLY/RY。先用 get_params 查当前模型支持哪些。
+  - name: "expression"
+    type: string
+    required: false
+    description: |
+      express 专用：模型表情名（先 list_expressions），或内置预设 happy/sad/angry/surprised/shy/think/cry/sleepy，
+      或 "none" 复位。名字不存在时会尝试内置预设。
+  - name: "expression_index"
+    type: integer
+    required: false
+    description: "express 专用：模型表情索引（从 0 开始）；优先用 expression"
+  - name: "smooth_ms"
+    type: integer
+    required: false
+    description: "平滑过渡毫秒，默认 200；0=立即生效"
+
+  - name: "animation"
+    type: string
+    required: false
+    description: "play_animation：内置预设 nod/shake/tilt/sway/look_around/cheer（任何模型可用）。speak：自带动画名（与 motion_name 等价，二选一即可）"
+  - name: "motion_name"
+    type: string
+    required: false
+    description: "自带动画名（play_animation / speak 通用）：直接传 list_motions 返回的 animations[] 字符串（跨组同名已是「组名/动画名」格式，原样传入）。选动作可参考 list_motions 的 motion_notes 人工标注"
+  - name: "priority"
+    type: string
+    required: false
+    description: "play_animation 专用：normal（默认，被打断时报错）/ force（强制打断）/ idle（仅空闲时播）"
+  - name: "loop"
+    type: boolean
+    required: false
+    description: "play_animation 专用：true=循环到 stop_animation 或换动作；默认 false 播一遍"
+  - name: "mute"
+    type: boolean
+    required: false
+    description: "play_animation 专用：true=本次不播动作自带配音"
+  - name: "sound"
+    type: boolean
+    required: false
+    description: "set_sound 专用：true=开启动作配音（默认），false=全局静音"
+
+  - name: "stream_data"
+    type: string
+    required: false
+    description: |
+      【自定义动作核心】按时间序列驱动一个或多个参数变化，比 play_animation（内置动作）灵活得多。
+      前置：先 get_params 确认当前模型有哪些可用参数，params 数组必须是该模型真实存在的参数 id。
+      
+      JSON 结构（start_stream 用）：
+      {"interval":"80ms",                       // 每帧间隔，整数+ms。10~50ms 平滑，200ms 以上迟钝
+       "params":["ParamAngleY","ParamEyeBallX"], // 要控制的参数 id 数组，顺序对应 values 的列
+       "values":[                                // 帧序列：每行一个时间点，每列对应一个 param
+         [0,0],                                  // ← 起始帧（必须有，通常是当前值或起始姿态）
+         [15,0.3],                               // ParamAngleY=15（头右转）+ ParamEyeBallX=0.3
+         [-10,-0.2],                             // ParamAngleY=-10（头左转）+ ParamEyeBallX=-0.2
+         [0,0]                                   // 回到起始
+       ],
+       "repeat":0}                               // -1=循环到 stop_stream；0=播一遍停；N=播 N 遍
+      
+      示例 1：头部从右缓缓转到左再回中
+      '{"interval":"80ms","params":["ParamAngleX"],"values":[[0],[20],[-20],[0]],"repeat":0}'
+      
+      示例 2：眼球跟着物体左右追踪（循环）
+      '{"interval":"50ms","params":["ParamEyeBallX"],"values":[[-1],[0],[1],[0]],"repeat":-1}'
+      
+      示例 3：张嘴说话节奏（ParamMouthOpenY 在 0 和 1 之间交替）
+      '{"interval":"60ms","params":["ParamMouthOpenY"],"values":[[0],[1],[0],[0.8],[0],[0.5],[0]],"repeat":0}'
+      
+      append_frames 可只给 values（用 values_only 参数），沿用 start_stream 的 params/interval/repeat。
+  - name: "values_only"
+    type: string
+    required: false
+    description: "append_frames 专用：纯 values 二维数组，如 '[[0,0],[15,0.3],[0,0]]'。必须与 start_stream 的 params 列数一致"
+  - name: "eof"
+    type: boolean
+    required: false
+    description: "append_frames 专用：true=这批是最后一帧，播完自动停（等同于 stop_stream）；默认 false"
+
+  # ===== 配音 =====
+  - name: "text"
+    type: string
+    required: false
+    description: |
+      speak 专用：要念的台词。长文本会按标点自动切句逐段播放，段间自动补停顿。
+
+      可用停顿符号（不念出来）：`~` 连读（两侧合成一段不留停顿）、`|` 短停 150ms、
+      `||` 中停 300ms、`|||` 长停 500ms。默认标点已够用，只在需要强调节奏时加。
+
+      可用动画标记（念到对应字时触发，不念出来）：
+      `[[nod]]`/`[[点头]]`、`[[shake]]`/`[[摇头]]`、`[[tilt]]`/`[[歪头]]`、
+      `[[sway]]`/`[[摇摆]]`、`[[look_around]]`/`[[张望]]`、`[[cheer]]`/`[[欢呼]]`。
+      例："这个问题问得好。[[nod]]我赞同你的思路。"
+      指定 animation 或 motion_name（播放自带动画）时，text 中不能包含任何 [[...]] 动画标记；
+      需要使用这些动画标记时，不要填 animation / motion_name，直接写在 text 里即可。
+
+      backend=mimo 还支持原生标记：句首 `(风格)`（如 `(慵懒)`、`(东北话)`），句中 `[音频标签]`
+      （如 `[轻笑]`、`[叹气]`）。整句控制优先用 style 参数；换到 local/edge 时会当普通文字念出来，记得去掉。
+
+      日语：MiMo 没有日语支持，和中文同形的汉字会被读成中文。请先把日语汉字转成假名再传，如 日本語→にほんご、今日→きょう。
+  - name: "voice"
+    type: string
+    required: false
+    enum:
+      - "eula_girl"
+      - "eula_bright"
+      - "eula_warm"
+      - "eula_low"
+      - "huayan"
+      - "Serena"
+      - "vivian"
+      - "ono_anna"
+      - "sohee"
+      - "ryan"
+      - "aiden"
+      - "dylan"
+      - "eric"
+      - "uncle_fu"
+      - "zh-CN-XiaoxiaoNeural"
+      - "zh-CN-XiaoyiNeural"
+      - "zh-CN-YunxiNeural"
+      - "zh-CN-YunjianNeural"
+      - "zh-CN-YunyangNeural"
+      - "zh-CN-liaoning-XiaobeiNeural"
+      - "冰糖"
+      - "茉莉"
+      - "苏打"
+      - "白桦"
+      - "Mia"
+      - "Chloe"
+      - "Milo"
+      - "Dean"
+      - "mimo_default"
+    description: |
+      speak 专用：音色，必须与 backend 对应，不能跨后端照抄。
+
+      backend=local：eula_girl（默认，清亮少女）/ eula_bright（明亮元气）/ eula_warm（温柔中音）/
+      eula_low（低沉冷淡）/ huayan（兜底音色，音色较平）。全部为女声。
+
+      backend=edge：女声 zh-CN-XiaoxiaoNeural（默认）/ zh-CN-XiaoyiNeural / zh-CN-liaoning-XiaobeiNeural；
+      男声 zh-CN-YunxiNeural / zh-CN-YunjianNeural / zh-CN-YunyangNeural。
+
+      backend=mimo：女声 冰糖（默认）/ 茉莉；男声 苏打 / 白桦；英文 Mia / Chloe / Milo / Dean；
+      mimo_default = 当前集群默认音色。
+
+      不传 = 该后端默认音色。要完整清单或各后端默认值，用 tts_status（detail=true 给全量）。
+  - name: "backend"
+    type: string
+    required: false
+    enum: ["local", "edge", "mimo", "auto"]
+    description: |
+      speak 专用：local=本地（默认，免联网、免 key）/ edge=微软在线（免 key，需要网络）/
+      mimo=小米 MiMo（音质与风格控制更强，需要 api_key）/ auto=按配置选在线服务商。
+      切换 backend 时 voice 要换成对应命名体系。
+  - name: "api_key"
+    type: string
+    required: false
+    description: |
+      speak 专用（mimo 需要）：小米 MiMo 的 API Key，只对本次有效，不写盘、不回显。
+      不传时依次找 online.mimo.api_key → api_key_file → 环境变量 MIMO_API_KEY；
+      都没有会当场返回 ok=false 并说明缺什么，不会静默换后端。放进工具参数预设即可每次自动带上。
+  - name: "style"
+    type: string
+    required: false
+    description: |
+      speak 专用（仅 mimo）：自然语言表演指令，控制音色质感、情绪、语速节奏、角色感，
+      不会出现在字幕里，也不会被念出来。例："温柔但疲惫，尾音有点上扬"、
+      "二十出头的邻家女孩，说话带点鼻音"、"压抑的愤怒"。
+      唱歌时也可用，控制演唱情绪，不改旋律。local/edge 会忽略此参数。
+  - name: "dialect"
+    type: string
+    required: false
+    enum: ["普通话", "东北话", "四川话", "河南话", "粤语"]
+    description: |
+      speak 专用（仅 mimo）：方言口音，默认普通话。会作为风格标签放在目标文本开头，
+      可与 style、sing 同时使用。例："东北话"、"粤语"。local/edge 会忽略此参数。
+  - name: "sing"
+    type: boolean
+    required: false
+    description: |
+      speak 专用（backend=mimo）：true=唱歌。只有 mimo 支持，其他后端传 true 会被拒绝。
+      默认整曲一次合成，不要自己分句：分几次唱会在接缝处跑调。整首歌词请一次传完。
+      歌词里的换行/句子标点就是字幕的逐句边界（一行一句），多行歌词请保留换行，不要压成一行。
+      长歌词首声会等较久（约 0.3 秒/字，49 字约 15 秒），等待期间桌宠头顶会显示"清嗓酝酿中"
+      进度气泡，并先播背景音与一句说明配音，不必再解释"正在合成"。
+      确需分两次调用时，第二段必须 mode="queue"，否则会覆盖第一段。
+  - name: "detail"
+    type: boolean
+    required: false
+    description: "tts_status 专用。默认 false 只回概要（speaking/queued/error）；true 给时间轴、字幕、排队详情"
+  - name: "speed"
+    type: number
+    required: false
+    description: "speak 专用：语速倍率 0.5~2.0，1.0=正常（默认）。local 实际有效区间约 0.6~1.6；mimo 为近似控制；要精确变速用 edge。"
+  - name: "bgm"
+    type: string
+    required: false
+    description: |
+      speak 专用：背景音。留空或 "off" = 无。内置：
+      piano/light/轻音乐（默认推荐，钢琴）、ambient/soft/空灵、cafe/lofi/咖啡馆、
+      night/夜晚/忧郁、nature/自然/森林、bright/活泼/轻快/节日、pad（兜底，不推荐）。
+      也可给本地音频路径（wav/mp3/m4a/flac，自动循环）。
+      播放为"早进晚退"：人声前约 1.2s 渐入，结束后约 1.6s 渐出；说话时自动压低。
+  - name: "bgm_volume"
+    type: number
+    required: false
+    description: "speak 专用：背景音音量 0~1 线性增益，默认 0.85；0=无音乐。设 1.0 容易与人声互相压扁，不建议。"
+  - name: "bgm_duck"
+    type: number
+    required: false
+    description: "speak 专用：说话时背景音压低比例 0~1，默认 0.55（越小压得越狠）"
+  - name: "subtitle"
+    type: boolean
+    required: false
+    description: "speak 专用：是否显示字幕，默认 true。只显示当前句并逐字高亮，念完停留约 3 秒再消失。"
+  - name: "lip_sync"
+    type: boolean
+    required: false
+    description: "speak 专用：是否驱动口型，默认 true。"
+  - name: "mode"
+    type: string
+    required: false
+    default: "queue"
+    enum: ["replace", "queue"]
+    description: |
+      speak 专用，默认 queue。queue=排队等当前播完（返回 queued/position）；replace=立即打断。
+      唱歌/同动画多段配音时，第二段起必须 queue，避免覆盖。
+  - name: "wait"
+    type: number
+    required: false
+    description: |
+      上一个配音（说话或唱歌）结束后再等待的秒数，默认 0，上限 30。
+      - speak：排队到当前整段播完后，再等 N 秒才出下一条的声音；空闲时从调用时刻开始等。
+      - speak 的 wait 由后台定时器延迟出声，工具调用本身立即返回，不阻塞后续命令；
+        只有 blocking=true 时才会等整段念完才返回。
+      - express / play_animation：先等当前配音结束，再等 N 秒执行；当前没有配音时从调用时刻开始等。
+      例：`speak(mode="queue", wait=2)` = 上一句结束后停 2 秒再开口。
+  - name: "wait_others"
+    type: boolean
+    required: false
+    description: |
+      多模型串行排队，默认 true。等其它模型配音/动画结束后再执行，工具调用立即返回（不阻塞）。
+      仅 speak/play_animation 支持；单模型时直接执行。需要同时发声（如争吵）才设 false。
+  - name: "blocking"
+    type: boolean
+    required: false
+    description: "speak 专用：true=等整段念完才返回（阻塞）；默认 false 立即返回。连续发多条配音时应保持 false。"
