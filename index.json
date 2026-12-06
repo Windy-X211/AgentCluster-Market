@@ -1,7 +1,28 @@
 {
   "version": "1.0",
-  "updated_at": "2026-11-22T17:10:04",
+  "updated_at": "2026-12-06T13:05:26",
   "items": [
+    {
+      "kind": "plugin",
+      "id": "desktop_pet_web",
+      "dir": "plugins/desktop_pet_web",
+      "updated_at": "2026-12-06T13:05:26",
+      "version": "0.1.0",
+      "author": "Windy-X211",
+      "name": "桌宠（Web/VRM）",
+      "description": "Electron + three.js 的 VRM 桌宠：透明穿透窗口、只在模型像素上接管鼠标、流式骨骼动作、表情、气泡台词、触摸热区、自动漫步、视角控制。插件自带 Electron 运行时与 node_modules，可一键启动/停止/切换模型",
+      "icon": "🪄",
+      "tags": [
+        "desktop",
+        "vrm",
+        "three.js",
+        "pet",
+        "electron",
+        "stream",
+        "expression",
+        "walk"
+      ]
+    },
     {
       "kind": "plugin",
       "id": "desktop_pet_lite",
