@@ -1,0 +1,304 @@
+identity:
+  name: "desktop_pet_web"
+description: |
+  控制 Electron + three.js 的 VRM 桌宠（独立进程，Web 渲染，不依赖 Live2D）。
+
+  常用流程：先 launch 启动 → info/action_list/expression_list 摸清可用动作与表情 →
+  say / action_play / stream_start 驱动动作台词 → 不用时 stop。
+
+  操作分组：
+  1. 进程：launch / stop / restart / status / preflight
+     - launch 幂等：已在运行就直接返回现状（pid、端口、模型），force=true 才重开
+     - 端口默认读 config.json（tcp 8766），被别的实例占用时自动换一个空闲端口，不会顶掉别人的桌宠
+     - status 顺带返回可复制的启动命令行（command 字段）
+  2. 查询：info / state / bone_list / bone_sample / region_list
+  3. 说话：say（气泡台词，不是 TTS，无声音）
+  4. 动作：action_list / action_play   ← 程序化动作，见 action_list 返回的 items
+  5. 表情：expression_list / expression_set（权重 0~1）
+  6. 流式动作（高频）：stream_start / stream_append / stream_stop
+     - params 与 values 要等长；params 写法：head.rotation.y（人形别名）、真实骨骼名+轴、morph:happy
+  7. 交互：touch（触发热区）、hit_probe（某点是否可点）、walk / walk_enable（自动漫步）、
+     view_set / view_reset / view_get（轨道视角）、life_enable（待机大脑开关）
+  8. 设置与模型：setting_get / setting_set（缩放、待机间隔、过渡、帧率、置顶、视线跟随、漫步）、
+     model（切换 .vrm，落盘后自动重启）
+  9. anim_list / anim_play / anim_stop：动画库（三套来源，anim_play 用 source=bvh|vrma|mpl 指定）
+     - bvh：帧数据 .json（目录见 settings.animDir）
+     - vrma：.vrma 文件（目录见 settings.vrmaDir）
+     - mpl：用户数据目录下 mpl\ 里的 MPL 语义脚本（默认 E:\appdata\desktop_pet_web\mpl，可在动画库面板里换目录），播之前由主进程编译成 euler 帧（首次约 1~2 秒，同文件按 mtime 缓存）
+     目录在桌宠右键菜单「动画库」里选；anim_list 会分别返回三套清单
+  10. trace_start / trace_get：调试用，按帧记录动作层角度/权重，查姿态瞬跳
+  11. raw：直接透传任意桌宠协议命令，参数用 args 传（调试用）
+  12. mpl_play：把一段 **MPL 语义脚本** 直接编译成流式动画并播放（下面详述）。
+      mpl 传 MPL 源码文本；dry=true 只校验不播放；save="mpl/x.mpl" 会把脚本存到项目里（默认存临时文件，不保留）。
+
+  【MPL 是什么】
+  MPL = Motion Pose Language，一套只描述"姿势 + 时间轴"的极简语义脚本，由插件内的编译器
+  （tools/mpl2stream.mjs）换算成骨骼四元数流播给模型。你只需要写角度，不用管四元数/骨骼矩阵：
+  编译器负责姿态标定、落地校正、双骨 IK（脚踩地、手撑地）和逐帧烘焙。
+  适合一次性的复杂动作（波比跳、俯卧撑、跳舞、挥手），比手写 stream_start 的 quat 帧可靠得多。
+
+  【MPL-DOC:BEGIN】（由 node tools/mpl_doc.mjs 从 tools/mpl_spec.mjs 生成，勿手改）
+  MPL 语法（严格按此，没有别的语句）：
+  @pose <名字> { <语句>; <语句>; }
+  @animation <名字> { <秒>: <pose名>; <秒>: <pose名>; }
+  main { <animation名>; }
+
+  语句形式：<骨骼> <动作> <方向> <数值>;
+  - 骨骼别名：hips, spine, chest, neck, head, shoulder_l/r, arm_l/r(上臂), elbow_l/r(前臂), wrist_l/r(手), leg_l/r(大腿), knee_l/r(小腿), ankle_l/r(脚), foot_l/r(同 ankle), toe_l/r, hand_l/r(同 wrist)
+  - 一段里换骨骼必须写骨骼名；同一骨骼的多个动作可以逗号连接，后续段可省略骨骼名
+  - 动作：bend（矢状面前后屈伸）、sway（冠状面外展/侧倾）、turn（绕竖轴转）、move（位移，只对 hips，单位米）、reset
+  - 方向：bend 用 forward/backward；sway 用 up/down/left/right；turn 用 left/right；move 用 up/down/forward/backward
+  - 独立指令：ground on / ground off（脚是否踩地，默认 on）
+  - 接触点钉定：foot_l pin backward <米>、wrist_l pin floor <米>（米 = 髋前方距离，手落地用 0.30~0.45）
+  - 角度单位是度，左右对称骨骼要分别写两行
+  - 时间轴指令（写在 @animation 里，单独一行，不是 pose）：
+    repeat <起>..<止> <次数>   把这段原样重复 N 次，后面的动作时间自动顺延
+    loop <起>..<止>            这段无限循环，必须放在整条动画的结尾
+    两者都要求起止是已有关键帧的时间点，且段落首尾是同一个 pose（否则会跳帧）
+
+  必须遵守：
+  1. 角色绑定姿态是 T-pose，所以每个 pose 都要显式写手臂下垂角：arm_l sway down 52, bend forward 4;  arm_r 同理（举手则写 sway up 60~76）
+  2. 站姿/蹲姿不要写 hips move，编译器会自动反算髋高让脚踩地；只有腾空帧才 ground off + hips move up
+  3. 撑地姿势要写 hips move down（0.4~0.7）配合 wrist pin，让肩膀降到手臂够得着地面的高度
+  4. 时间轴第一个关键帧应是自然站姿，最后一帧回到站姿，总时长按用户要求
+  5. 数值要保守：关节角大多在 0~90 度，膝盖弯曲 0~120，别写超过 150 的数
+  6. 用 repeat/loop 时，段落起止处要安排同一个 pose（例如 0.4 和 1.4 都写 squat），否则接缝会跳
+
+  示例（挥手 2.6 秒）：
+  @pose stand {
+    hips bend forward 0; spine bend forward 0; chest bend forward 0; neck bend forward 0; head bend forward 0;
+    arm_l sway down 52, bend forward 4; arm_r sway down 52, bend forward 4;
+    elbow_l bend forward 10; elbow_r bend forward 10;
+    leg_l bend forward 0; leg_r bend forward 0; knee_l bend backward 0; knee_r bend backward 0;
+  }
+  @pose wave_up {
+    hips bend forward 0; spine bend forward 2; chest bend forward 2; neck bend forward 0; head bend backward 4;
+    arm_l sway up 68, bend forward 6; arm_r sway down 52, bend forward 4;
+    elbow_l bend forward 22; elbow_r bend forward 10;
+    leg_l bend forward 0; leg_r bend forward 0; knee_l bend backward 0; knee_r bend backward 0;
+  }
+  @pose wave_side {
+    hips bend forward 0; spine bend forward 2; chest bend forward 2; neck bend forward 0; head bend backward 4;
+    arm_l sway up 68, bend forward 6, turn left 18; arm_r sway down 52, bend forward 4;
+    elbow_l bend forward 22; elbow_r bend forward 10;
+    leg_l bend forward 0; leg_r bend forward 0; knee_l bend backward 0; knee_r bend backward 0;
+  }
+  @animation wave {
+    0.0: stand; 0.4: wave_up; 0.7: wave_side; 1.0: wave_up; 1.3: wave_side; 1.6: wave_up; 2.0: stand; 2.6: stand;
+  }
+  main { wave; }
+
+  示例（挥手 3 遍后接原地小跳并一直循环）：
+  @animation wave_loop {
+    0.0: stand;
+    0.4: wave_up; 0.7: wave_side; 1.0: wave_up; 1.4: wave_side;   // 段首 0.4 与段尾 1.4 要同姿势才不跳
+    repeat 0.4..1.4 3;                                          // 这段播 3 遍（含本身），同样落在 1.4/2.4/3.4s
+    3.4: stand;
+    3.7: squat; 4.0: hop; 4.3: squat;                            // 3.7 与 4.3 同姿势，接缝才顺
+    loop 3.7..4.3;                                              // 之后一直循环这一段
+  }
+  main { wave_loop; }
+  【MPL-DOC:END】
+
+  调用：{"action":"mpl_play","mpl":"<上面整段>"}   → 返回 ok + 编译器日志（骨骼数/通道数/帧数）
+  想先校验再播：先 {"action":"mpl_play","mpl":"...","dry":true}，通过后再去掉 dry。
+
+  【注意】say 只出字幕不出声音；speak（TTS）在本体里还没接线，会返回 not wired。
+  【注意】launch 后模型加载需要几秒，期间 action_play 可能报 no model；稍等再调 info 确认。
+  【注意】mpl_play 的编译在 Node 侧完成，需要插件以 node 可执行；失败时返回编译器原文（含"欠=xx mm"），
+  按提示改数值重发即可，不要改成 stream_start 手写帧。
+
+parameters:
+  - name: "action"
+    type: string
+    required: true
+    description: "操作类型"
+    enum:
+      - "preflight"
+      - "launch"
+      - "stop"
+      - "restart"
+      - "status"
+      - "info"
+      - "state"
+      - "bone_list"
+      - "bone_sample"
+      - "region_list"
+      - "say"
+      - "action_list"
+      - "action_play"
+      - "expression_list"
+      - "expression_set"
+      - "stream_start"
+      - "stream_append"
+      - "stream_stop"
+      - "touch"
+      - "hit_probe"
+      - "walk"
+      - "walk_enable"
+      - "view_get"
+      - "view_set"
+      - "view_reset"
+      - "life_enable"
+      - "setting_get"
+      - "setting_set"
+      - "model"
+      - "anim_list"
+      - "anim_play"
+      - "anim_stop"
+      - "trace_start"
+      - "trace_get"
+      - "mpl_play"
+      - "raw"
+
+  - name: "force"
+    type: boolean
+    required: false
+    description: "launch 专用：true=已在运行也杀掉重开。默认 false（复用现有窗口）"
+
+  - name: "restart"
+    type: boolean
+    required: false
+    description: "launch 别名：true 等价 force=true"
+
+  - name: "text"
+    type: string
+    required: false
+    description: "say 专用：气泡里要显示的台词"
+  - name: "duration_ms"
+    type: integer
+    required: false
+    description: "say 专用：气泡停留毫秒，默认 3200"
+
+  - name: "name"
+    type: string
+    required: false
+    description: "动作名（action_play）、表情名（expression_set）、骨骼名（bone_sample）、动画名（anim_play），也是 touch 的热区 id 的别名"
+  - name: "action_name"
+    type: string
+    required: false
+    description: "action_play 专用：动作名（与 name 等价，如 greet / nod / sway / pat）"
+  - name: "expression"
+    type: string
+    required: false
+    description: "expression_set 专用：表情名（如 happy / sad / relaxed）"
+  - name: "weight"
+    type: number
+    required: false
+    description: "expression_set 专用：权重 0~1，默认 1"
+
+  - name: "source"
+    type: string
+    required: false
+    description: "anim_play 专用：动画库来源 \"bvh\"（json 帧数据）/ \"vrma\"（.vrma）/ \"mpl\"（用户数据目录里的语义脚本，播放前由主进程现场编译）。省略则沿用界面上一次的选择"
+    enum: ["bvh", "vrma", "mpl"]
+  - name: "n"
+    type: integer
+    required: false
+    description: "trace_get 专用：取最近多少帧姿态记录，默认 200（缓冲上限 600）"
+
+  - name: "params"
+    type: array
+    required: false
+    description: "stream_start 专用：通道名数组，如 [\"head.rotation.y\",\"morph:happy\"]。也可直接传 stream_data"
+  - name: "values"
+    type: array
+    required: false
+    description: "stream_start / stream_append 专用：帧数据，二维数组 [[v1,v2],...]，每行长度必须等于 params 长度"
+  - name: "stream_data"
+    type: object
+    required: false
+    description: "stream_start 专用：完整流定义 {interval, params, values, repeat, fade_ms}，优先于 params/values"
+  - name: "interval"
+    type: integer
+    required: false
+    description: "stream_start 专用：每帧毫秒，默认 40（最小 8）"
+  - name: "repeat"
+    type: boolean
+    required: false
+    description: "stream_start 专用：true=循环播放直到 stream_stop。默认 false"
+  - name: "fade_ms"
+    type: integer
+    required: false
+    description: "stream_start 专用：首尾淡入淡出毫秒，默认 150"
+
+  - name: "region"
+    type: string
+    required: false
+    description: "touch 专用：热区 id（head/face/chest/hand_l/hand_r，以 region_list 返回为准）"
+
+  - name: "x"
+    type: number
+    required: false
+    description: "hit_probe 专用：窗口内归一化横坐标 0~1（0=左）"
+  - name: "y"
+    type: number
+    required: false
+    description: "hit_probe 专用：窗口内归一化纵坐标 0~1（0=上）"
+
+  - name: "on"
+    type: boolean
+    required: false
+    description: "walk_enable / life_enable 专用：true 开，false 关"
+  - name: "dir"
+    type: integer
+    required: false
+    description: "walk 专用：-1 向左，1 向右，默认 1"
+  - name: "pixels"
+    type: number
+    required: false
+    description: "walk 专用：这一趟走多少像素，默认 400"
+  - name: "speed"
+    type: number
+    required: false
+    description: "walk 专用：速度 px/s，默认 200"
+
+  - name: "yaw"
+    type: number
+    required: false
+    description: "view_set 专用：水平轨道角，度"
+  - name: "pitch"
+    type: number
+    required: false
+    description: "view_set 专用：俯仰角，度（-89~89）"
+  - name: "zoom"
+    type: number
+    required: false
+    description: "view_set 专用：缩放 0.35~2.5"
+
+  - name: "settings"
+    type: object
+    required: false
+    description: "setting_set 专用：要改的字段 {scale, idleInterval, transitionMs, fpsLimit, alwaysOnTop, followMouse, walk}"
+
+  - name: "model"
+    type: string
+    required: false
+    description: "model 专用：.vrm 绝对路径。会写进 settings.json 并自动重启桌宠"
+
+  - name: "mpl"
+    type: string
+    required: false
+    description: "mpl_play 专用：MPL 脚本全文（含 @pose / @animation / main）。语法与示例见 identity.description 第 12 项"
+  - name: "dry"
+    type: boolean
+    required: false
+    description: "mpl_play 专用：true=只编译校验不播放，用于发送前自查。默认 false（校验通过即播）"
+  - name: "save"
+    type: string
+    required: false
+    description: "mpl_play 专用：把脚本另存一份（绝对路径，如 E:\\appdata\\desktop_pet_web\\mpl\\wave.mpl）。省略则用临时文件，播完即丢"
+
+  - name: "cmd"
+    type: string
+    required: false
+    description: "raw 专用：原始协议命令名，如 sys.info / bone.list / hit.probe"
+  - name: "args"
+    type: object
+    required: false
+    description: "raw 专用：原始命令的附加字段，如 {\"name\":\"head\"}"
+
+  - name: "timeout"
+    type: number
+    required: false
+    description: "单次协议调用的超时秒数，默认 25"

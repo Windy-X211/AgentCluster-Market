@@ -1,0 +1,37 @@
+'use strict';
+const { contextBridge, ipcRenderer } = require('electron');
+
+contextBridge.exposeInMainWorld('pet', {
+  getConfig: () => ipcRenderer.invoke('get-config'),
+  getSettings: () => ipcRenderer.invoke('get-settings'),
+  saveSettings: (s) => ipcRenderer.invoke('save-settings', s),
+  modelLibScan: (dir) => ipcRenderer.invoke('model-lib-scan', dir),
+  modelLibPick: () => ipcRenderer.invoke('model-lib-pick'),
+  animLibPick: (kind) => ipcRenderer.invoke('anim-lib-pick', kind),
+  userdataInfo: () => ipcRenderer.invoke('userdata-info'),
+  userdataOpen: () => ipcRenderer.invoke('userdata-open'),
+  userdataMigrate: () => ipcRenderer.invoke('userdata-migrate'),
+  modelSet: (p) => ipcRenderer.invoke('model-set', p),
+  reload: () => ipcRenderer.send('reload-app'),
+  quit: () => ipcRenderer.send('quit-app'),
+  setIgnoreMouse: (ignore) => ipcRenderer.send('set-ignore-mouse', ignore),
+  reportHit: (capture) => ipcRenderer.send('hover-hit', capture),
+  onHoverPoint: (fn) => ipcRenderer.on('hover-point', (_e, p) => fn(p)),
+  dragWindow: (dx, dy) => ipcRenderer.send('drag-window', { dx, dy }),
+  walk: (dir, pixels, speed) => ipcRenderer.invoke('walk-start', { dir, pixels, speed }),
+  walkBegin: (dir, meters) => ipcRenderer.invoke('walk-begin', { dir, meters }),
+  walkMove: (x) => ipcRenderer.send('walk-move', x),
+  walkStop: () => ipcRenderer.invoke('walk-stop'),
+  windowBounds: () => ipcRenderer.invoke('window-bounds'),
+  uiBounds: () => ipcRenderer.invoke('ui-bounds'),
+  winRects: () => ipcRenderer.invoke('win-rects'),
+  onWinRects: (fn) => ipcRenderer.on('win-rects', (_e, r) => fn(r)),
+  seatMove: (x, y, ms) => ipcRenderer.invoke('seat-move', { x, y, ms }),
+  shape: (m) => ipcRenderer.invoke('shape', m),
+  peekFollow: (m) => ipcRenderer.invoke('peek-follow', m),
+  pinAttach: (hwnd) => ipcRenderer.invoke('pin-attach', { hwnd }),
+  pinDetach: () => ipcRenderer.invoke('pin-detach'),
+  onWalkEnd: (fn) => ipcRenderer.on('walk-end', (_e, info) => fn(info)),
+  onCommand: (fn) => ipcRenderer.on('bridge-cmd', (_e, msg) => fn(msg)),
+  reply: (msg) => ipcRenderer.send('bridge-reply', msg)
+});

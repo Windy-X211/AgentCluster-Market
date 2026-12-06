@@ -1,0 +1,17 @@
+{
+  "name": "desktop-pet-web",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Web 引擎独立桌宠：three.js + VRM，供 AgentCluster 通过 WS/TCP 流式控制骨骼与表情",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron . --no-sandbox"
+  },
+  "dependencies": {
+    "@pixiv/three-vrm": "^3.6.1",
+    "@pixiv/three-vrm-animation": "^3.6.1",
+    "electron": "^33.4.11",
+    "three": "^0.187.0",
+    "ws": "^8.23.1"
+  }
+}

@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <title>Desktop Pet Web</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: transparent; overflow: hidden;
+      font-family: "Microsoft YaHei UI", "PingFang SC", system-ui, sans-serif; user-select: none; }
+    #view { position: absolute; inset: 0; }
+
+    /* 说话气泡 */
+    #bubble {
+      position: absolute; max-width: 220px; padding: 8px 12px; border-radius: 12px;
+      background: rgba(20, 22, 30, .82); color: #f3f5ff; font-size: 13px; line-height: 1.5;
+      border: 1px solid rgba(255,255,255,.18); backdrop-filter: blur(6px);
+      opacity: 0; transform: translate(-50%, -100%) scale(.96); transition: opacity .16s, transform .16s;
+      pointer-events: none; white-space: pre-wrap; word-break: break-word;
+    }
+    #bubble.show { opacity: 1; transform: translate(-50%, -100%) scale(1); }
+
+    /* 加载失败提示（避免白屏被当成崩溃） */
+    #fatal {
+      position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+      display: none; max-width: 320px; padding: 14px 16px; border-radius: 10px;
+      background: rgba(40, 14, 20, .94); color: #ffd7dd; font-size: 12px; line-height: 1.6;
+      border: 1px solid rgba(255,120,140,.5); white-space: pre-wrap; word-break: break-word; z-index: 60;
+    }
+
+    /* 设置面板 */
+    #panel {
+      position: absolute; right: 8px; top: 8px; width: 236px; padding: 12px;
+      background: rgba(18, 20, 28, .93); color: #e9ecf7; border-radius: 12px;
+      border: 1px solid rgba(255,255,255,.14); backdrop-filter: blur(10px);
+      font-size: 12px; display: none;
+    }
+    #panel.show { display: block; }
+    #panel h1 { margin: 0 0 10px; font-size: 13px; font-weight: 600; letter-spacing: .5px; color: #cfd6ff;
+      display: flex; justify-content: space-between; align-items: center; }
+    #panel h1 span { color: #6f7891; font-weight: 400; font-size: 11px; cursor: pointer; }
+    #panel h1 span:hover { color: #e9ecf7; }
+    .row { margin-bottom: 9px; }
+    .row label { display: flex; justify-content: space-between; align-items: center; color: #aab2c8; margin-bottom: 3px; }
+    .row input[type=range] { width: 100%; height: 16px; accent-color: #7c8cff; }
+    .row input[type=checkbox] { accent-color: #7c8cff; }
+    .row input[type=text] { width: 100%; padding: 4px 6px; border-radius: 6px; border: 1px solid rgba(255,255,255,.16);
+      background: rgba(255,255,255,.06); color: #e9ecf7; font-size: 11px; }
+    .btns { display: flex; gap: 6px; margin-top: 10px; }
+    .btns button {
+      flex: 1; padding: 5px 0; border-radius: 7px; border: 1px solid rgba(255,255,255,.16);
+      background: rgba(255,255,255,.07); color: #e9ecf7; cursor: pointer; font-size: 12px;
+    }
+    .btns button:hover { background: rgba(124,140,255,.28); }
+    .btns button.on { background: rgba(124,140,255,.42); border-color: rgba(124,140,255,.6); }
+    .hint { margin-top: 8px; color: #6f7891; font-size: 11px; line-height: 1.5; }
+
+    /* 动画库 */
+    .anim-head { display: flex; justify-content: space-between; align-items: center; color: #aab2c8; margin: 2px 0 4px; }
+    .anim-head span:last-child { color: #6f7891; font-size: 11px; }
+    /* 动画库面板 */
+    #animlib {
+      position: absolute; left: 8px; top: 8px; width: 220px; padding: 10px; z-index: 30;
+      background: rgba(18, 20, 28, .95); color: #e9ecf7; border-radius: 12px;
+      border: 1px solid rgba(255,255,255,.14); backdrop-filter: blur(10px); font-size: 12px;
+      display: none;
+    }
+    #animlib.show { display: block; }
+    #animlib h2 { margin: 0 0 8px; font-size: 12px; font-weight: 600; color: #cfd6ff; display: flex; justify-content: space-between; }
+    #animlib h2 span { color: #6f7891; font-weight: 400; font-size: 11px; cursor: pointer; }
+    .alib-dir { display: flex; align-items: center; gap: 6px; margin-bottom: 5px; }
+    .alib-dir button {
+      flex: none; padding: 3px 8px; border-radius: 6px; cursor: pointer; font-size: 11px;
+      border: 1px solid rgba(255,255,255,.16); background: rgba(255,255,255,.07); color: #dfe4f5;
+    }
+    .alib-dir button:hover { background: rgba(124,140,255,.3); }
+    .alib-dir span { color: #7b84a0; font-size: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    #anim-list {
+      max-height: 264px; overflow-y: auto; display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 4px;
+      padding: 4px; border-radius: 8px; background: rgba(255,255,255,.04);
+      border: 1px solid rgba(255,255,255,.08);
+    }
+    #anim-list::-webkit-scrollbar { width: 6px; }
+    #anim-list::-webkit-scrollbar-thumb { background: rgba(255,255,255,.18); border-radius: 3px; }
+    .anim-item {
+      padding: 4px 2px; border-radius: 6px; border: 1px solid rgba(255,255,255,.10);
+      background: rgba(255,255,255,.05); color: #dfe4f5; font-size: 11px; cursor: pointer;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: center;
+    }
+    .anim-item:hover { background: rgba(124,140,255,.3); }
+    .anim-item.active { background: rgba(124,140,255,.55); border-color: rgba(150,165,255,.9); color: #fff; }
+    .anim-empty { grid-column: 1 / -1; color: #6f7891; text-align: center; padding: 10px 0; font-size: 11px; }
+    .anim-tabs { display: flex; gap: 4px; margin-bottom: 5px; }
+    .anim-tab {
+      flex: 1; padding: 3px 0; border-radius: 6px; cursor: pointer; font-size: 11px;
+      border: 1px solid rgba(255,255,255,.12); background: rgba(255,255,255,.04); color: #9aa3bb;
+    }
+    .anim-tab:hover { background: rgba(124,140,255,.22); }
+    .anim-tab.on { background: rgba(124,140,255,.42); border-color: rgba(150,165,255,.7); color: #fff; }
+
+    /* 右键菜单 */
+    #ctxmenu {
+      position: absolute; min-width: 118px; padding: 4px; z-index: 40;
+      background: rgba(18, 20, 28, .95); border: 1px solid rgba(255,255,255,.16);
+      border-radius: 9px; backdrop-filter: blur(10px); box-shadow: 0 8px 22px rgba(0,0,0,.45);
+      display: none; font-size: 12px;
+    }
+    #ctxmenu.show { display: block; }
+    #ctxmenu .mi { padding: 6px 10px; border-radius: 6px; color: #e2e7f6; cursor: pointer; white-space: nowrap; }
+    #ctxmenu .mi:hover { background: rgba(124,140,255,.34); }
+    #ctxmenu .sep { height: 1px; margin: 4px 6px; background: rgba(255,255,255,.12); }
+
+    /* 模型库 */
+    #modellib {
+      position: absolute; right: 8px; top: 8px; width: 258px; padding: 10px; z-index: 30;
+      background: rgba(18, 20, 28, .95); color: #e9ecf7; border-radius: 12px;
+      border: 1px solid rgba(255,255,255,.14); backdrop-filter: blur(10px); font-size: 12px;
+      display: none;
+    }
+    #modellib.show { display: block; }
+    #modellib h2 { margin: 0 0 6px; font-size: 12px; font-weight: 600; color: #cfd6ff; display: flex; justify-content: space-between; }
+    #modellib h2 span { color: #6f7891; font-weight: 400; font-size: 11px; cursor: pointer; }
+    #lib-dir { color: #7b84a0; font-size: 10px; line-height: 1.4; word-break: break-all; margin-bottom: 6px;
+      max-height: 30px; overflow: hidden; }
+    #lib-list {
+      max-height: 260px; overflow-y: auto; display: flex; flex-direction: column; gap: 3px;
+      padding: 4px; border-radius: 8px; background: rgba(255,255,255,.04);
+      border: 1px solid rgba(255,255,255,.08);
+    }
+    #lib-list::-webkit-scrollbar { width: 6px; }
+    #lib-list::-webkit-scrollbar-thumb { background: rgba(255,255,255,.18); border-radius: 3px; }
+    .lib-item { padding: 5px 7px; border-radius: 6px; border: 1px solid rgba(255,255,255,.10);
+      background: rgba(255,255,255,.05); color: #dfe4f5; cursor: pointer; }
+    .lib-item:hover { background: rgba(124,140,255,.3); }
+    .lib-item.active { background: rgba(124,140,255,.55); border-color: rgba(150,165,255,.9); color: #fff; }
+    .lib-item b { display: block; font-weight: 500; font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .lib-item i { display: block; font-style: normal; color: #8a93ab; font-size: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .lib-empty { color: #6f7891; text-align: center; padding: 12px 0; font-size: 11px; }
+  </style>
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "/node_modules/three/build/three.module.js",
+      "three/addons/": "/node_modules/three/examples/jsm/",
+      "@pixiv/three-vrm": "/node_modules/@pixiv/three-vrm/lib/three-vrm.module.js",
+      "@pixiv/three-vrm-animation": "/node_modules/@pixiv/three-vrm-animation/lib/three-vrm-animation.module.js"
+    }
+  }
+  </script>
+</head>
+<body>
+  <canvas id="view"></canvas>
+  <div id="bubble"></div>
+
+  <div id="fatal"></div>
+  <script>
+    // 模块加载失败时页面不会有任何输出，看起来像「崩溃」；这里把原因直接画在屏幕上
+    (function () {
+      const box = document.getElementById('fatal');
+      let shown = false;
+      function show(msg) {
+        if (shown) return;
+        shown = true;
+        box.textContent = '桌宠加载失败\n' + msg;
+        box.style.display = 'block';
+        try { window.pet && window.pet.setIgnoreMouse(false); } catch (_) {}
+      }
+      window.addEventListener('error', function (e) {
+        const m = e && e.message ? e.message : (e && e.target && (e.target.src || e.target.href)) || '';
+        if (m) show(String(m));
+      }, true);
+    })();
+  </script>
+
+  <div id="ctxmenu">
+    <div class="mi" data-act="lib">模型库</div>
+    <div class="mi" data-act="anim">动画库</div>
+    <div class="mi" data-act="settings">设置</div>
+    <div class="mi" data-act="view">重置视角</div>
+    <div class="mi" data-act="sit">坐上去 / 站起来</div>
+    <div class="mi" data-act="peek">躲到边上 / 出来</div>
+    <div class="mi" data-act="lift-up">坐高一点（+6px）</div>
+    <div class="mi" data-act="lift-down">坐低一点（−6px）</div>
+    <div class="sep"></div>
+    <div class="mi" data-act="quit">退出</div>
+  </div>
+
+  <div id="animlib">
+    <h2>动画库 <span id="alib-close">关闭</span></h2>
+    <div class="alib-dir">
+      <button id="alib-pick-bvh">BVH 目录</button>
+      <span id="alib-dir-bvh" title="">—</span>
+    </div>
+    <div class="alib-dir">
+      <button id="alib-pick-vrma">VRMA 目录</button>
+      <span id="alib-dir-vrma" title="">—</span>
+    </div>
+    <div class="alib-dir">
+      <button id="alib-pick-mpl">MPL 目录</button>
+      <span id="alib-dir-mpl" title="">—</span>
+    </div>
+    <div class="anim-tabs">
+      <button class="anim-tab on" data-src="bvh">BVH</button>
+      <button class="anim-tab" data-src="vrma">VRMA</button>
+      <button class="anim-tab" data-src="mpl">MPL</button>
+    </div>
+    <div class="anim-head"><span>动作</span><span id="v-anim">—</span></div>
+    <div id="anim-list"><div class="anim-empty">载入中…</div></div>
+    <div class="btns">
+      <button id="b-anim-loop">循环</button>
+      <button id="b-anim-stop">停止动作</button>
+      <button id="b-anim-reload">刷新</button>
+    </div>
+  </div>
+
+  <div id="modellib">
+    <h2>模型库 <span id="lib-close">关闭</span></h2>
+    <div id="lib-dir">—</div>
+    <div id="lib-list"><div class="lib-empty">还没有选择文件夹</div></div>
+    <div class="btns">
+      <button id="lib-pick">选择文件夹</button>
+      <button id="lib-rescan">重新扫描</button>
+    </div>
+  </div>
+
+  <div id="panel">
+    <h1>MATE · WEB PET <span id="panel-close">关闭</span></h1>
+    <div class="row">
+      <label>角色大小 <span id="v-scale">1.00</span></label>
+      <input id="s-scale" type="range" min="0.5" max="2" step="0.01" />
+    </div>
+    <div class="row">
+      <label>待机动作间隔 <span id="v-idle">12s</span></label>
+      <input id="s-idle" type="range" min="4" max="40" step="1" />
+    </div>
+    <div class="row">
+      <label>动作过渡 <span id="v-fade">400ms</span></label>
+      <input id="s-fade" type="range" min="80" max="1200" step="20" />
+    </div>
+    <div class="row">
+      <label>帧率上限 <span id="v-fps">60</span></label>
+      <input id="s-fps" type="range" min="15" max="144" step="1" />
+    </div>
+    <div class="row">
+      <label>始终置顶 <input id="s-top" type="checkbox" /></label>
+    </div>
+    <div class="row">
+      <label>视线跟随鼠标 <input id="s-follow" type="checkbox" /></label>
+    </div>
+    <div class="row">
+      <label>手部跟随光标 <input id="s-handfollow" type="checkbox" /></label>
+    </div>
+    <div class="row">
+      <label>脚部跟随光标 <input id="s-footfollow" type="checkbox" /></label>
+    </div>
+    <div class="row">
+      <label>自己在桌面上走动 <input id="s-walk" type="checkbox" /></label>
+    </div>
+    <div class="row">
+      <label>靠近窗口能坐上去 <input id="s-sit" type="checkbox" /></label>
+    </div>
+    <div class="row">
+      <label>手靠屏幕边缘能挂 <input id="s-hang" type="checkbox" /></label>
+    </div>
+    <div class="row">
+      <label>坐久了会躺下 <input id="s-lie" type="checkbox" /></label>
+    </div>
+    <div class="row">
+      <label>靠边会藏起来露头 <input id="s-peek" type="checkbox" /></label>
+    </div>
+    <div class="row">
+      <label>窗口左右边框也能贴 <input id="s-peekwin" type="checkbox" /></label>
+    </div>
+    <div class="row">
+      <label>模型路径</label>
+      <input id="s-model" type="text" spellcheck="false" />
+    </div>
+    <div class="row">
+      <label>用户数据</label>
+      <input id="s-userroot" type="text" readonly spellcheck="false" />
+    </div>
+    <div class="btns">
+      <button id="b-userdata-open">浏览目录</button>
+      <button id="b-userdata-migrate">迁移到…</button>
+    </div>
+    <div class="btns">
+      <button id="b-apply">应用</button>
+      <button id="b-reset">重置</button>
+      <button id="b-view">重置视角</button>
+      <button id="b-quit">退出</button>
+    </div>
+    <div class="hint">右键桌宠或按 M 打开/关闭 · 左键拖动 · 中键旋转视角 · 滚轮缩放</div>
+  </div>
+
+  <script type="module" src="/pet.js"></script>
+</body>
+</html>

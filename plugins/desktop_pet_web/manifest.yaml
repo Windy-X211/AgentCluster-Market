@@ -1,0 +1,16 @@
+version: "0.1.0"
+type: "plugin"
+name: "desktop_pet_web"
+label:
+  zh_Hans: "桌宠（Web/VRM）"
+  en_US: "Desktop Pet (Web/VRM)"
+author: "AgentCluster"
+description:
+  zh_Hans: "Electron + three.js 的 VRM 桌宠：透明穿透窗口、只在模型像素上接管鼠标、流式骨骼动作、表情、气泡台词、触摸热区、自动漫步、视角控制。插件自带 Electron 运行时与 node_modules，可一键启动/停止/切换模型"
+  en_US: "Electron + three.js VRM desktop pet: transparent click-through window that only captures the mouse on model pixels, streamed bone animation, expressions, speech bubbles, touch regions, auto walking, orbit view. Ships its own Electron runtime and node_modules; start/stop/switch model in one call"
+icon: "🪄"
+tags: ["desktop", "vrm", "three.js", "pet", "electron", "stream", "expression", "walk"]
+
+# 依赖说明：
+#   不需要 pip。Electron 运行时（electron.exe）与 three/three-vrm/ws
+#   已随插件落盘在 node_modules/ 里（约 300MB），不联网、不跑 npm install。

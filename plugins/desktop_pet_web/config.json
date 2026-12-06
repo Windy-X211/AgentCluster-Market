@@ -1,0 +1,11 @@
+{
+  "model": "E:\\vrm模型\\涂山小玉1.02.vrm",
+  "userRoot": "E:\\appdata\\desktop_pet_web",
+  "width": 900,
+  "height": 820,
+  "scale": 1.0,
+  "wsPort": 8765,
+  "tcpPort": 8766,
+  "alwaysOnTop": true,
+  "startPosition": "bottom-right"
+}

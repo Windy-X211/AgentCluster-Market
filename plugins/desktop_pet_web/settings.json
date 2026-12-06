@@ -1,0 +1,21 @@
+{
+  "scale": 0.7999999999999993,
+  "idleInterval": 12,
+  "transitionMs": 1200,
+  "fpsLimit": 60,
+  "alwaysOnTop": true,
+  "followMouse": true,
+  "handFollow": true,
+  "walk": false,
+  "model": "E:\\vrm模型\\涂山小玉1.02.vrm",
+  "modelDir": "E:\\vrm模型",
+  "animDir": "E:\\3d-animations\\bvh_src",
+  "vrmaDir": "E:\\3d-animations\\vrma",
+  "windowSit": true,
+  "edgeHang": false,
+  "lieWhileSit": true,
+  "motionLayer": true,
+  "seatLiftPx": 0,
+  "peekEdges": true,
+  "peekWindowEdge": true
+}
